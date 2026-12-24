@@ -1,0 +1,13 @@
+version: 2
+
+sources:
+  - name: retail_raw
+    database: banking-data-pipeline-517923
+    schema: retail_raw
+    description: Raw retail sales data.
+
+    tables:
+      - name: raw_retail_sales
+        description: Historical transactions loaded using PySpark.
+      - name: live_transactions
+        description: Simulated till transactions loaded from Cloud Storage by Airflow.

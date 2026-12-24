@@ -1,0 +1,11 @@
+# No secrets here: on Cloud Run, "oauth" uses the job's service account.
+retail_sales_dbt:
+  target: prod
+  outputs:
+    prod:
+      type: bigquery
+      method: oauth
+      project: "{{ env_var('PROJECT_ID') }}"
+      dataset: retail_analytics
+      location: "{{ env_var('BQ_LOCATION') }}"
+      threads: 4
