@@ -106,6 +106,10 @@ with DAG(
         },
     )
 
+    # The file name ends in ".json", which Airflow would otherwise try to open
+    # as a local template file. Only fill in {{ ... }} inside the text.
+    load.template_ext = ()
+
     check = BigQueryCheckOperator(
         task_id="check_new_rows_arrived",
         location=BQ_LOCATION,
