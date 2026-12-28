@@ -71,11 +71,8 @@ In Cloud Storage, new files appear in `live_landing/`. In BigQuery:
 ## 5. Power BI
 1. Click **Refresh** so the new `data_source` column appears.
 2. On *Executive Overview*, add a page filter: `data_source` is `HISTORICAL`.
-3. Get Data > Google BigQuery > `retail_analytics.live_sales` (DirectQuery).
-4. New page **Live Sales**: cards for total sales (sum of `total_amount`), orders
-   (distinct `invoice_id`) and latest `ingested_at`; sales by `invoice_date`; sales by
-   `country`.
-5. Format page > **Page refresh** > On, every 1 minute. Times are in UTC.
+3. Duplicate the page, name it **Live Sales Dashboard** and change the filter to `LIVE`.
+4. Format page > **Page refresh** > On, every 15 minutes. Times are in UTC.
 
 ## 6. Control cost
 Composer is charged for as long as the environment exists, even when idle.

@@ -123,7 +123,6 @@ The raw layer stores the ingested transactional data and provides the source for
 
 - stg_retail_sales
 - fct_retail_sales
-- live_sales
 - agg_daily_sales
 - agg_country_sales
 - agg_product_sales
@@ -253,7 +252,10 @@ The lineage graph provides visibility into model dependencies and supports troub
 
 Dashboard: Retail Sales Intelligence Dashboard
 
-Page: Executive Overview
+Pages:
+
+- Executive Overview: historical data (`data_source = 'HISTORICAL'`)
+- Live Sales Dashboard: simulated live data (`data_source = 'LIVE'`), refreshes every 15 minutes
 
 Power BI was connected to BigQuery using DirectQuery.
 
@@ -315,9 +317,6 @@ The filtered dashboard results matched the corresponding BigQuery validation que
     live/live_table.sql            Live raw table definition
     retail_sales_dbt/              dbt models and tests
     retail_sales_bigquery_load.py  PySpark load job used by Airflow
-    extract_data.py                Original local extraction (exploration)
-    transform_data.py              Original local profiling and cleaning (exploration)
-    retail_sales_ingestion.py      Original Spark read test
     Screenshots/
 
 ## 15. Pipeline Execution
@@ -333,7 +332,7 @@ See [LIVE_PIPELINE.md](LIVE_PIPELINE.md) for details.
 
 - Live sales are simulated, not from a real store system.
 - Live data arrives in 15-minute batches, not as a stream.
-- The cloud pipeline does not remove duplicate rows from the source data. `transform_data.py` does this locally only, so sales totals include duplicates.
+- The cloud pipeline does not remove duplicate rows from the source data. so sales totals include duplicates.
 - Top product results include non-product lines such as "Manual" and postage charges.
 - Future work: deduplication in dbt, failure alerts, CI/CD and incremental aggregate models.
 

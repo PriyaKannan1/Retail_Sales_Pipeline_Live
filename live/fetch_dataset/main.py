@@ -1,7 +1,7 @@
 """Fetch the Online Retail II dataset from UCI and put it in Cloud Storage.
 
-This replaces the manual upload: one system downloads from another and writes
-the same CSV that extract_data.py produced.
+This replaces the manual upload: one system downloads from another, combines both
+worksheets into one CSV and writes it to Cloud Storage.
 """
 import io
 import os
