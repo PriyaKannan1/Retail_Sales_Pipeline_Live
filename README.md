@@ -3,11 +3,16 @@
 
 ## 1. Project Overview
 
-This project demonstrates an end-to-end cloud-based data engineering and analytics solution for retail sales data.
+This project is an end-to-end retail sales pipeline on Google Cloud. Apache Airflow (Cloud Composer) runs it with no manual file uploads.
 
-The pipeline processes historical retail transactions from December 2009 to December 2011, transforming raw transactional data into reliable, analytics-ready datasets and an interactive business intelligence dashboard.
+It has two workflows:
 
-The solution integrates Python, PySpark, Google Cloud Storage, Google Cloud Dataproc, BigQuery, dbt, SQL, and Power BI.
+| Workflow | When it runs | What it does |
+|---|---|---|
+| `retail_historical_load` | On demand | Downloads the Online Retail II dataset (Dec 2009 to Dec 2011), stores it in Cloud Storage, loads it with Dataproc Serverless, then runs dbt |
+| `retail_live_pipeline` | Every 15 minutes | A till simulator writes new sales to Cloud Storage, Airflow loads them into BigQuery, checks that rows arrived, then runs dbt |
+
+**Note:** the live sales are simulated. They use real products and countries from the historical dataset to imitate a store system.
 
 ## 2. Business Objectives
 
@@ -28,6 +33,8 @@ The solution integrates Python, PySpark, Google Cloud Storage, Google Cloud Data
 | Python | Data extraction and preprocessing |
 | Pandas | Excel and CSV data processing |
 | PySpark | Distributed data processing |
+| Apache Airflow (Cloud Composer) | Workflow orchestration |
+| Cloud Run jobs | Dataset download, till simulator, dbt runs |
 | Google Cloud Storage | Raw data storage |
 | Google Cloud Dataproc | Serverless Spark processing |
 | Google BigQuery | Cloud data warehouse |
@@ -41,24 +48,20 @@ The solution integrates Python, PySpark, Google Cloud Storage, Google Cloud Data
 
 ```mermaid
 flowchart TD
-    A["Online Retail II Excel Dataset"] --> B["Python / Pandas Data Extraction"]
-    B --> C["Raw CSV File"]
-    C --> D["Google Cloud Storage"]
-    D --> E["Dataproc Serverless / PySpark"]
-    E --> F["BigQuery - Raw Data Layer"]
-    F --> G["dbt - Staging Layer"]
-    G --> H["dbt - Fact Table"]
-    H --> I["Daily Sales Aggregation"]
-    H --> J["Country Sales Aggregation"]
-    H --> K["Product Sales Aggregation"]
-    H --> L["Power BI - Executive Dashboard"]
-    G -.-> M["Automated Data Quality Tests"]
-    H -.-> M
-    I -.-> M
-    J -.-> M
-    K -.-> M
-    M --> N["Data Reconciliation and Validation"]
+    subgraph H["retail_historical_load"]
+        U["UCI website"] --> F["Cloud Run: download and convert"] --> G1["Cloud Storage"]
+        G1 --> S["Dataproc Serverless / PySpark"] --> R1["BigQuery raw table"]
+    end
+    subgraph L["retail_live_pipeline"]
+        T["Cloud Run: till simulator"] --> G2["Cloud Storage: live_landing/"]
+        G2 --> R2["BigQuery live table"] --> C["Row check"]
+    end
+    R1 --> D["dbt: staging, fact, aggregates, tests"]
+    C --> D
+    D --> P["Power BI (DirectQuery)"]
 ```
+
+Setup, run and cost instructions are in [LIVE_PIPELINE.md](LIVE_PIPELINE.md).
 
 ## 5. Dataset
 
@@ -72,20 +75,9 @@ flowchart TD
 
 The original dataset was converted into CSV format, processed, transformed, and aggregated for this data engineering and analytics project.
 
-### Dataset Download and Reproduction
+### Dataset Download
 
-The original Excel dataset and generated CSV file are excluded from GitHub to keep the repository lightweight.
-
-To reproduce the data extraction process:
-
-1. Download the Online Retail II dataset from the source URL above.
-2. Create a `Data` folder in the project root directory.
-3. Save the downloaded Excel file as `Data/online_retail_II.xlsx`.
-4. Install the required Python dependencies from `requirements.txt`.
-5. Run `python extract_data.py` to generate the raw CSV file.
-
-The generated CSV file is used as input for the subsequent cloud ingestion and data processing stages.
-
+The Airflow workflow `retail_historical_load` downloads the dataset from UCI, converts it to CSV and uploads it to Cloud Storage. The data files are not stored in GitHub.
 
 Data includes:
 
@@ -107,26 +99,15 @@ Dataset statistics:
 
 ## 6. Data Extraction and Ingestion
 
-Python scripts were developed to extract and prepare the retail transaction dataset.
+The dataset is downloaded and converted automatically by a Cloud Run job started by Airflow.
 
-The source Excel dataset was converted into CSV format and uploaded to Google Cloud Storage.
+The job converts the Excel file to CSV and writes it to Google Cloud Storage.
 
 Cloud Storage bucket:
 
 retail-sales-raw-517923
 
-Files:
-
-- raw_retail_sales.csv
-- retail_sales_ingestion.py
-- retail_sales_bigquery_load.py
-
-PySpark was used through Google Cloud Dataproc Serverless to read the source data, inspect the schema, validate ingestion, and load the data into BigQuery.
-
-Successfully executed Dataproc jobs:
-
-- retail-sales-ingestion
-- retail-sales-bigquery-load
+Dataproc Serverless then runs `retail_sales_bigquery_load.py` to load the CSV into BigQuery. Simulated live sales are written to `live_landing/` and loaded by Airflow.
 
 ## 7. BigQuery Data Warehouse
 
@@ -142,6 +123,7 @@ The raw layer stores the ingested transactional data and provides the source for
 
 - stg_retail_sales
 - fct_retail_sales
+- live_sales
 - agg_daily_sales
 - agg_country_sales
 - agg_product_sales
@@ -223,9 +205,11 @@ These tests validate transaction amount calculations, transaction classification
 | Errors | 0 |
 | Skipped | 0 |
 
-All 22 dbt data tests passed successfully.
+All 22 dbt data tests passed in the original historical build. The automated version adds tests for the `data_source` and `line_id` columns.
 
 ## 10. Data Reconciliation and Validation
+
+The figures in this section and section 12 were validated on the historical data only. Filter `data_source = 'HISTORICAL'` to compare against them.
 
 SQL validation queries were developed in BigQuery to verify data accuracy and consistency across the pipeline.
 
@@ -323,81 +307,37 @@ The filtered dashboard results matched the corresponding BigQuery validation que
 
 ## 14. Project Structure
 
-    Retail_Sales_Pipeline/
-    |
-    |-- Data/
-    |   |-- online_retail_II.xlsx
-    |   |-- raw_retail_sales.csv
-    |
-    |-- extract_data.py
-    |-- transform_data.py
-    |-- retail_sales_ingestion.py
-    |-- retail_sales_bigquery_load.py
-    |
-    |-- retail_sales_dbt/
-    |   |-- models/
-    |   |   |-- staging/
-    |   |   |-- marts/
-    |   |-- tests/
-    |   |-- dbt_project.yml
-    |
-    |-- Screenshots/
-    |-- logs/
-    |-- README.md
-
-Power BI report: Retail_Sales_Intelligence.pbix
+    dags/retail_pipelines.py       Airflow workflows
+    live/deploy.sh                 Cloud setup script
+    live/fetch_dataset/            Downloads the dataset to Cloud Storage
+    live/till_simulator/           Creates simulated sales
+    live/dbt_runner/               Runs dbt on Cloud Run
+    live/live_table.sql            Live raw table definition
+    retail_sales_dbt/              dbt models and tests
+    retail_sales_bigquery_load.py  PySpark load job used by Airflow
+    extract_data.py                Original local extraction (exploration)
+    transform_data.py              Original local profiling and cleaning (exploration)
+    retail_sales_ingestion.py      Original Spark read test
+    Screenshots/
 
 ## 15. Pipeline Execution
 
-Prerequisites:
+1. Run `bash live/deploy.sh` in Google Cloud Shell.
+2. In Airflow, trigger `retail_historical_load` once.
+3. Switch on `retail_live_pipeline`.
+4. Connect Power BI to the `retail_analytics` dataset.
 
-- Python environment with required dependencies.
-- Google Cloud project and appropriate permissions.
-- Cloud Storage bucket.
-- Dataproc Serverless access.
-- BigQuery datasets.
-- Configured dbt BigQuery profile.
-- Power BI Desktop.
-
-Execution sequence:
-
-1. Extract the source Excel dataset using Python.
-2. Prepare the raw CSV file.
-3. Upload the source data and Spark scripts to Cloud Storage.
-4. Execute the Dataproc Serverless ingestion job.
-5. Execute the Dataproc BigQuery loading job.
-6. Run dbt transformations.
-7. Execute automated dbt tests.
-8. Perform BigQuery SQL reconciliation.
-9. Generate dbt documentation.
-10. Connect Power BI to BigQuery and validate dashboard results.
-
-From the retail_sales_dbt directory:
-
-    dbt debug
-    dbt run
-    dbt test
-    dbt docs generate
-    dbt docs serve
+See [LIVE_PIPELINE.md](LIVE_PIPELINE.md) for details.
 
 ## 16. Limitations and Future Enhancements
 
-The current implementation demonstrates a historical batch-processing pipeline.
+- Live sales are simulated, not from a real store system.
+- Live data arrives in 15-minute batches, not as a stream.
+- The cloud pipeline does not remove duplicate rows from the source data. `transform_data.py` does this locally only, so sales totals include duplicates.
+- Top product results include non-product lines such as "Manual" and postage charges.
+- Future work: deduplication in dbt, failure alerts, CI/CD and incremental aggregate models.
 
-Potential future enhancements include:
-
-- Automated pipeline orchestration using Apache Airflow or Cloud Composer.
-- Scheduled and incremental data ingestion.
-- Incremental dbt models.
-- Automated failure notifications.
-- CI/CD integration.
-- Centralized monitoring and alerting.
-- BigQuery partitioning and clustering optimization.
-- Advanced customer segmentation.
-- Sales forecasting and machine learning integration.
-- Enhanced reporting for returns and net revenue.
-
-The current sales KPIs represent transactions classified as valid sales rather than net revenue after returns.
+The sales KPIs cover transactions classified as valid sales, not net revenue after returns.
 
 ## 17. Conclusion
 
